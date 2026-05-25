@@ -10,16 +10,43 @@ const execFileAsync = promisify(execFile);
 const app = express();
 const PORT = process.env.PORT || 3000;
 const WORK_ROOT = '/tmp/resume-compiler';
+const API_KEY = process.env.COMPILE_API_KEY;
 
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 app.use('/outputs', express.static(WORK_ROOT));
 
+function requireApiKey(req, res, next) {
+  if (!API_KEY) return next();
+
+  const authHeader = req.get('authorization') || '';
+  const providedToken = authHeader.startsWith('Bearer ')
+    ? authHeader.slice('Bearer '.length)
+    : req.get('x-api-key');
+
+  if (providedToken !== API_KEY) {
+    return res.status(401).json({ ok: false, error: 'Unauthorized' });
+  }
+
+  next();
+}
+
+app.get('/', (_req, res) => {
+  res.type('text/plain').send([
+    'resume-latex-compiler is running.',
+    '',
+    'GET  /health',
+    'POST /compile { tex: "..." }',
+    '',
+    API_KEY ? 'Auth: enabled' : 'Auth: disabled',
+  ].join('\n'));
+});
+
 app.get('/health', (_req, res) => {
   res.json({ ok: true, service: 'resume-latex-compiler' });
 });
 
-app.post('/compile', async (req, res) => {
+app.post('/compile', requireApiKey, async (req, res) => {
   const { tex } = req.body || {};
 
   if (!tex || typeof tex !== 'string') {
@@ -31,7 +58,6 @@ app.post('/compile', async (req, res) => {
   const texPath = path.join(jobDir, 'current.tex');
   const pdfPath = path.join(jobDir, 'current.pdf');
   const previewBase = path.join(jobDir, 'preview-page-1');
-  const previewPath = `${previewBase}.png`;
 
   try {
     await fs.mkdir(jobDir, { recursive: true });
