@@ -57,7 +57,7 @@ app.post('/compile', requireApiKey, async (req, res) => {
   const jobDir = path.join(WORK_ROOT, jobId);
   const texPath = path.join(jobDir, 'current.tex');
   const pdfPath = path.join(jobDir, 'current.pdf');
-  const previewBase = path.join(jobDir, 'preview-page-1');
+  const previewBase = path.join(jobDir, 'preview-page');
 
   try {
     await fs.mkdir(jobDir, { recursive: true });
@@ -86,14 +86,18 @@ app.post('/compile', requireApiKey, async (req, res) => {
       '-png',
       '-r',
       '150',
-      '-f',
-      '1',
-      '-singlefile',
       pdfPath,
       previewBase,
     ], {
-      timeout: 15000,
+      timeout: 25000,
     });
+
+    const previewUrls = [];
+    if (pageCount) {
+      for (let i = 1; i <= pageCount; i += 1) {
+        previewUrls.push(`/outputs/${jobId}/preview-page-${i}.png`);
+      }
+    }
 
     return res.json({
       ok: true,
@@ -101,7 +105,8 @@ app.post('/compile', requireApiKey, async (req, res) => {
       pageCount,
       status: pageCount === 1 ? 'pass' : 'review-needed',
       pdfUrl: `/outputs/${jobId}/current.pdf`,
-      previewUrl: `/outputs/${jobId}/preview-page-1.png`,
+      previewUrl: previewUrls[0] || null,
+      previewUrls,
     });
   } catch (error) {
     let log = '';
